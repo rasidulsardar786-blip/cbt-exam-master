@@ -13,7 +13,7 @@ const read = () => JSON.parse(fs.readFileSync(DB,'utf8'));
 const write = d => fs.writeFileSync(DB, JSON.stringify(d,null,2));
 app.use(express.json({limit:'2mb'}));
 app.use(session({secret:process.env.SESSION_SECRET || 'change-this-session-secret',resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:8*60*60*1000}}));
-app.use(express.static(path.join(__dirname,'public')));
+app.use(express.static(__dirname));
 const adminOnly=(req,res,next)=>req.session.admin?next():res.status(401).json({error:'Admin login required'});
 const candidateOnly=(req,res,next)=>req.session.candidate?next():res.status(401).json({error:'Candidate login required'});
 app.post('/api/admin/login',async(req,res)=>{const {username,password}=req.body||{}; if(username!==(process.env.ADMIN_USER||'admin')) return res.status(401).json({error:'Invalid login'}); const hash=process.env.ADMIN_PASSWORD_HASH; if(!hash || !(await bcrypt.compare(String(password||''),hash))) return res.status(401).json({error:'Invalid login. Set ADMIN_PASSWORD_HASH in hosting settings.'}); req.session.admin=true; res.json({ok:true});});
