@@ -27,10 +27,15 @@ app.post('/api/admin/login', async (req, res) => {
     }
 
     const hash = process.env.ADMIN_PASSWORD_HASH;
+const adminPassword = process.env.ADMIN_PASSWORD;
 
-    if (!hash || !(await bcrypt.compare(String(password || ''), hash))) {
-      return res.status(401).json({ error: 'Invalid login' });
-    }
+const isValidPassword = adminPassword
+  ? String(password || '') === adminPassword
+  : (hash ? await bcrypt.compare(String(password || ''), hash) : false);
+
+if (!isValidPassword) {
+  return res.status(401).json({ error: 'Invalid login' });
+}
 
     req.session.admin = true;
 
