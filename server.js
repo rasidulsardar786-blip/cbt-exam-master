@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB = path.join(DATA_DIR, 'db.json');
@@ -15,9 +16,35 @@ app.use(express.json({limit:'2mb'}));
 app.use(session({secret:process.env.SESSION_SECRET || 'change-this-session-secret',resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:8*60*60*1000}}));
 app.use(express.static(path.join(__dirname,'public')));
 const adminOnly=(req,res,next)=>req.session.admin?next():res.status(401).json({error:'Admin login required'});
-const candidateOnly=(req,res,next)=>req.session.candidate?next():res.status(401).json({error:'Candidate login required'});
-app.post('/api/admin/login',async(req,res)=>{const {username,password}=req.body||{}; if(username!==(process.env.ADMIN_USER||'admin')) return res.status(401).json({error:'Invalid login'}); const hash=process.env.ADMIN_PASSWORD_HASH; if(!hash || !(await bcrypt.compare(String(password||''),hash))) return res.status(401).json({error:'Invalid login. Set ADMIN_PASSWORD_HASH in hosting settings.'}); req.session.admin=true; res.json({ok:true});});
+const candidateOnly=(req,res,next)=>req.session.candidate?next():res.status(401).json({error:'Candidate login required'});;
 app.post('/api/admin/logout',(req,res)=>{req.session.destroy(()=>res.json({ok:true}));});
+app.post('/api/admin/login', async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+
+    if (username !== (process.env.ADMIN_USER || 'admin')) {
+      return res.status(401).json({ error: 'Invalid login' });
+    }
+
+    const hash = process.env.ADMIN_PASSWORD_HASH;
+
+    if (!hash || !(await bcrypt.compare(String(password || ''), hash))) {
+      return res.status(401).json({ error: 'Invalid login' });
+    }
+
+    req.session.admin = true;
+
+    req.session.save(err => {
+      if (err) {
+        return res.status(500).json({ error: 'Session save failed' });
+      }
+      res.json({ ok: true });
+    });
+
+  } catch (err) {
+    res.status(500).json({ error: 'Login server error' });
+  }
+});
 app.get('/api/admin/exams',adminOnly,(req,res)=>res.json(read().exams));
 app.post('/api/admin/exams',adminOnly,(req,res)=>{const {title,category,duration,code,password,questions}=req.body||{}; if(!title||!code||!password||!Array.isArray(questions)||!questions.length) return res.status(400).json({error:'Title, exam code, password and at least one question are required'}); const d=read(); if(d.exams.some(e=>e.code===code)) return res.status(409).json({error:'Exam code already exists'}); const exam={id:Date.now().toString(),title,category:category==='technical'?'technical':'nontechnical',duration:Math.max(1,Number(duration)||30),code,password,questions:questions.map(q=>({text:String(q.text||''),options:(q.options||[]).slice(0,4).map(String),answer:Number(q.answer)||0,marks:Number(q.marks)||1})),active:true,createdAt:new Date().toISOString()}; d.exams.push(exam); write(d); res.json({ok:true,id:exam.id});});
 app.patch('/api/admin/exams/:id',(req,res)=>{if(!req.session.admin)return res.status(401).json({error:'Admin login required'}); const d=read(); const e=d.exams.find(x=>x.id===req.params.id); if(!e)return res.status(404).json({error:'Not found'}); e.active=!!req.body.active; write(d);res.json({ok:true});});
