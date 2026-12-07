@@ -748,7 +748,7 @@ $('alogin').onclick=async()=>{
       password:$('apass').value
     });
 
-    $('adminarea').classList.remove('hidden');
+    $('adminarea').classList.remove('hidden');ensureQuestionToolsUI();
 
     ensureManageExamsUI();
     await loadExams();
@@ -913,3 +913,165 @@ window.addEventListener('storage',event=>{
 });
 
 document.addEventListener('DOMContentLoaded',restoreAttempt);
+/* QUESTION MANAGEMENT - MANUAL + PDF IMPORT */
+
+function ensureQuestionToolsUI(){
+  if($('questionTools')) return;
+
+  const box=document.createElement('div');
+  box.id='questionTools';
+  box.className='manage-exams';
+
+  box.innerHTML=`
+    <hr>
+    <h3>📝 Question Management</h3>
+
+    <h4>Manual Add Question</h4>
+
+    <label>Question</label>
+    <textarea id="manualQ" rows="2" placeholder="Enter question"></textarea>
+
+    <label>Option A</label>
+    <input id="manualA" placeholder="Option A">
+
+    <label>Option B</label>
+    <input id="manualB" placeholder="Option B">
+
+    <label>Option C</label>
+    <input id="manualC" placeholder="Option C">
+
+    <label>Option D</label>
+    <input id="manualD" placeholder="Option D">
+
+    <label>Correct Answer</label>
+    <select id="manualAnswer">
+      <option value="0">Option A</option>
+      <option value="1">Option B</option>
+      <option value="2">Option C</option>
+      <option value="3">Option D</option>
+    </select>
+
+    <label>Marks</label>
+    <input id="manualMarks" type="number" value="1" min="1">
+
+    <button type="button" id="addManualQuestion" class="primary">
+      + Add Question
+    </button>
+
+    <hr>
+
+    <h4>PDF Question Import</h4>
+    <input id="questionPdf" type="file" accept=".pdf,application/pdf">
+    <button type="button" id="extractPdf" class="outline">
+      Extract PDF Text
+    </button>
+
+    <p id="pdfStatus"></p>
+    <textarea id="pdfExtractedText" rows="8"
+      placeholder="Extracted PDF text will appear here"></textarea>
+
+    <p class="hint">
+      PDF থেকে পাওয়া Text যাচাই করে Question Format অনুযায়ী সাজিয়ে
+      নিচের Questions Box-এ Paste করুন।
+    </p>
+  `;
+
+  $('questions').before(box);
+
+  $('addManualQuestion').onclick=()=>{
+    const q=$('manualQ').value.trim();
+    const options=[
+      $('manualA').value.trim(),
+      $('manualB').value.trim(),
+      $('manualC').value.trim(),
+      $('manualD').value.trim()
+    ];
+
+    const answer=Number($('manualAnswer').value);
+    const marks=Number($('manualMarks').value);
+
+    if(!q||options.some(x=>!x)){
+      say('Question এবং চারটি Option পূরণ করুন।',true);
+      return;
+    }
+
+    if(!Number.isInteger(marks)||marks<1){
+      say('সঠিক Marks দিন।',true);
+      return;
+    }
+
+    const line=[
+      q,
+      ...options,
+      answer,
+      marks
+    ].join(' | ');
+
+    $('questions').value +=
+      ($('questions').value.trim()?'\n':'')+line;
+
+    $('manualQ').value='';
+    $('manualA').value='';
+    $('manualB').value='';
+    $('manualC').value='';
+    $('manualD').value='';
+    $('manualMarks').value='1';
+
+    say('Question Questions Box-এ যোগ হয়েছে।');
+  };
+
+  $('extractPdf').onclick=async()=>{
+    const file=$('questionPdf').files[0];
+
+    if(!file){
+      say('প্রথমে একটি PDF File নির্বাচন করুন।',true);
+      return;
+    }
+
+    try{
+      $('pdfStatus').textContent='PDF পড়া হচ্ছে...';
+
+      if(!window.pdfjsLib){
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement('script');
+          script.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+          script.onload=resolve;
+          script.onerror=reject;
+          document.head.appendChild(script);
+        });
+      }
+
+      pdfjsLib.GlobalWorkerOptions.workerSrc=
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+      const buffer=await file.arrayBuffer();
+      const pdf=await pdfjsLib.getDocument({
+        data:new Uint8Array(buffer)
+      }).promise;
+
+      let extracted='';
+
+      for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+        const page=await pdf.getPage(pageNo);
+        const content=await page.getTextContent();
+
+        extracted+=content.items
+          .map(item=>item.str)
+          .join(' ')+'\n\n';
+      }
+
+      $('pdfExtractedText').value=extracted;
+      $('pdfStatus').textContent=
+        'PDF থেকে Text বের হয়েছে। এখন প্রশ্ন ও Option যাচাই করুন।';
+
+      say('PDF Text Extract সফল হয়েছে।');
+
+    }catch(error){
+      $('pdfStatus').textContent='PDF পড়া যায়নি।';
+      say('PDF Extract Error: '+error.message,true);
+    }
+  };
+}
+
+/* ADD QUESTION TOOLS AFTER ADMIN LOGIN */
+
