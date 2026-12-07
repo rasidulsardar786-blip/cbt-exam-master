@@ -1,1 +1,101 @@
-<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#123b70"><title>CBT Exam Master</title><link rel="manifest" href="/manifest.json"><link rel="stylesheet" href="/style.css"></head><body><header><div class="brand">🎓 CBT Exam Master</div><button id="lang" class="outline">English</button></header><main><section class="hero"><h1 data-bn="অনলাইন CBT পরীক্ষা" data-en="Online CBT Examination">অনলাইন CBT পরীক্ষা</h1><p data-bn="Technical ও Non-Technical পরীক্ষা তৈরি করুন এবং অনলাইনে পরীক্ষা নিন।" data-en="Create Technical and Non-Technical exams and conduct tests online.">Technical ও Non-Technical পরীক্ষা তৈরি করুন এবং অনলাইনে পরীক্ষা নিন।</p></section><nav><button class="tab active" data-tab="candidate" data-bn="পরীক্ষার্থী" data-en="Candidate">পরীক্ষার্থী</button><button class="tab" data-tab="admin" data-bn="Admin Login" data-en="Admin Login">Admin Login</button></nav><section id="candidate" class="panel"><h2 data-bn="পরীক্ষায় প্রবেশ" data-en="Candidate Login">পরীক্ষায় প্রবেশ</h2><label data-bn="পরীক্ষার্থীর নাম" data-en="Candidate name">পরীক্ষার্থীর নাম</label><input id="cname" placeholder="আপনার নাম / Your name"><label data-bn="Exam Code" data-en="Exam Code">Exam Code</label><input id="ccode" placeholder="Exam code"><label data-bn="পরীক্ষার Password" data-en="Exam password">পরীক্ষার Password</label><input id="cpass" type="password" placeholder="Password"><button id="start" class="primary" data-bn="পরীক্ষা শুরু করুন" data-en="Start Exam">পরীক্ষা শুরু করুন</button></section><section id="admin" class="panel hidden"><h2 data-bn="Admin Login" data-en="Admin Login">Admin Login</h2><label>Username</label><input id="auser" value="admin"><label>Password</label><input id="apass" type="password" placeholder="Admin password"><button id="alogin" class="primary">Login</button><div id="adminarea" class="hidden"><hr><h3 data-bn="নতুন পরীক্ষা তৈরি" data-en="Create an exam">নতুন পরীক্ষা তৈরি</h3><input id="etitle" placeholder="Exam title"><select id="category"><option value="technical">Technical</option><option value="nontechnical">Non-Technical</option></select><input id="duration" type="number" value="30" min="1" placeholder="Duration in minutes"><input id="ecode" placeholder="Exam code"><input id="epass" placeholder="Candidate exam password"><p class="hint" data-bn="প্রশ্নের ফরম্যাট: প্রতি লাইনে প্রশ্ন | অপশন A | অপশন B | অপশন C | অপশন D | সঠিক অপশনের নম্বর (0-3) | নম্বর" data-en="Question format: one line per question: question | option A | option B | option C | option D | correct option index (0-3) | marks">প্রশ্নের ফরম্যাট: প্রতি লাইনে প্রশ্ন | অপশন A | অপশন B | অপশন C | অপশন D | সঠিক অপশনের নম্বর (0-3) | নম্বর</p><textarea id="questions" rows="6" placeholder="What is 2+2? | 3 | 4 | 5 | 6 | 1 | 1"></textarea><button id="create" class="primary" data-bn="পরীক্ষা তৈরি করুন" data-en="Create Exam">পরীক্ষা তৈরি করুন</button><h3 data-bn="ফলাফল" data-en="Results">ফলাফল</h3><button id="results" class="outline" data-bn="ফলাফল দেখুন" data-en="View Results">ফলাফল দেখুন</button><pre id="resultlist"></pre></div></section><section id="exam" class="panel hidden"><div class="examhead"><h2 id="examtitle"></h2><strong id="timer" aria-live="polite">--:--</strong></div><p id="timerWarning" class="timer-warning-message hidden" role="alert"></p><div id="questionsarea"></div><button id="submit" class="primary" data-bn="পরীক্ষা জমা দিন" data-en="Submit Exam">পরীক্ষা জমা দিন</button></section><section id="message" class="message hidden"></section></main><footer>CBT Exam Master · বাংলা + English</footer><script src="/app.js"></script></body></html>
+
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123b70">
+<title>CBT Exam Master</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+<div class="brand">🎓 CBT Exam Master</div>
+<button id="lang" class="outline">English</button>
+</header>
+
+<main>
+<section class="hero">
+<h1 data-bn="অনলাইন CBT পরীক্ষা" data-en="Online CBT Examination">অনলাইন CBT পরীক্ষা</h1>
+<p data-bn="Technical ও Non-Technical পরীক্ষা তৈরি করুন এবং অনলাইনে পরীক্ষা নিন।" data-en="Create Technical and Non-Technical exams and conduct tests online.">Technical ও Non-Technical পরীক্ষা তৈরি করুন এবং অনলাইনে পরীক্ষা নিন।</p>
+</section>
+
+<nav>
+<button class="tab active" data-tab="candidate" data-bn="পরীক্ষার্থী" data-en="Candidate">পরীক্ষার্থী</button>
+<button class="tab" data-tab="admin" data-bn="Admin Login" data-en="Admin Login">Admin Login</button>
+</nav>
+
+<section id="candidate" class="panel">
+<h2 data-bn="পরীক্ষায় প্রবেশ" data-en="Candidate Login">পরীক্ষায় প্রবেশ</h2>
+<label data-bn="পরীক্ষার্থীর নাম" data-en="Candidate name">পরীক্ষার্থীর নাম</label>
+<input id="cname" placeholder="আপনার নাম / Your name">
+<label data-bn="Exam Code" data-en="Exam Code">Exam Code</label>
+<input id="ccode" placeholder="Exam code">
+<label data-bn="পরীক্ষার Password" data-en="Exam password">পরীক্ষার Password</label>
+<input id="cpass" type="password" placeholder="Password">
+<button id="start" class="primary" data-bn="পরীক্ষা শুরু করুন" data-en="Start Exam">পরীক্ষা শুরু করুন</button>
+</section>
+
+<section id="admin" class="panel hidden">
+<h2 data-bn="Admin Login" data-en="Admin Login">Admin Login</h2>
+<label>Username</label>
+<input id="auser" value="admin">
+<label>Password</label>
+<input id="apass" type="password" placeholder="Admin password">
+<button id="alogin" class="primary">Login</button>
+
+<div id="adminarea" class="hidden">
+<hr>
+<h3 data-bn="নতুন পরীক্ষা তৈরি" data-en="Create an exam">নতুন পরীক্ষা তৈরি</h3>
+<input id="etitle" placeholder="Exam title">
+<select id="category">
+<option value="technical">Technical</option>
+<option value="nontechnical">Non-Technical</option>
+</select>
+<input id="duration" type="number" value="30" min="1" placeholder="Duration in minutes">
+<input id="ecode" placeholder="Exam code">
+<input id="epass" placeholder="Candidate exam password">
+
+<p class="hint" data-bn="প্রশ্নের ফরম্যাট: প্রতি লাইনে প্রশ্ন | অপশন A | অপশন B | অপশন C | অপশন D | সঠিক অপশনের নম্বর (0-3) | নম্বর" data-en="Question format: one line per question: question | option A | option B | option C | option D | correct option index (0-3) | marks">প্রশ্নের ফরম্যাট: প্রতি লাইনে প্রশ্ন | অপশন A | অপশন B | অপশন C | অপশন D | সঠিক অপশনের নম্বর (0-3) | নম্বর</p>
+
+<textarea id="questions" rows="6" placeholder="What is 2+2? | 3 | 4 | 5 | 6 | 1 | 1"></textarea>
+<button id="create" class="primary" data-bn="পরীক্ষা তৈরি করুন" data-en="Create Exam">পরীক্ষা তৈরি করুন</button>
+
+<h3 data-bn="ফলাফল" data-en="Results">ফলাফল</h3>
+<button id="results" class="outline" data-bn="ফলাফল দেখুন" data-en="View Results">ফলাফল দেখুন</button>
+<pre id="resultlist"></pre>
+</div>
+</section>
+
+<section id="exam" class="panel hidden">
+<div class="examhead">
+<h2 id="examtitle"></h2>
+<strong id="timer" aria-live="polite">--:--</strong>
+</div>
+<p id="timerWarning" class="timer-warning-message hidden" role="alert"></p>
+<div id="questionsarea"></div>
+<button id="submit" class="primary" data-bn="পরীক্ষা জমা দিন" data-en="Submit Exam">পরীক্ষা জমা দিন</button>
+</section>
+
+<section id="message" class="message hidden"></section>
+</main>
+
+<footer>CBT Exam Master · বাংলা + English</footer>
+
+<script src="/app.js"></script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/service-worker.js')
+      .catch(function (error) {
+        console.log('Service Worker Error:', error);
+      });
+  });
+}
+</script>
+
+</body>
+</html>
