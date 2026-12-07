@@ -913,7 +913,9 @@ window.addEventListener('storage',event=>{
 });
 
 document.addEventListener('DOMContentLoaded',restoreAttempt);
-/* QUESTION MANAGEMENT - MANUAL + PDF IMPORT */
+
+
+/* TESTMOZ STYLE QUESTION MANAGEMENT */
 
 function ensureQuestionToolsUI(){
   if($('questionTools')) return;
@@ -926,99 +928,132 @@ function ensureQuestionToolsUI(){
     <hr>
     <h3>📝 Question Management</h3>
 
-    <h4>Manual Add Question</h4>
+    <div id="manualQuestionList"></div>
 
-    <label>Question</label>
-    <textarea id="manualQ" rows="2" placeholder="Enter question"></textarea>
-
-    <label>Option A</label>
-    <input id="manualA" placeholder="Option A">
-
-    <label>Option B</label>
-    <input id="manualB" placeholder="Option B">
-
-    <label>Option C</label>
-    <input id="manualC" placeholder="Option C">
-
-    <label>Option D</label>
-    <input id="manualD" placeholder="Option D">
-
-    <label>Correct Answer</label>
-    <select id="manualAnswer">
-      <option value="0">Option A</option>
-      <option value="1">Option B</option>
-      <option value="2">Option C</option>
-      <option value="3">Option D</option>
-    </select>
-
-    <label>Marks</label>
-    <input id="manualMarks" type="number" value="1" min="1">
-
-    <button type="button" id="addManualQuestion" class="primary">
-      + Add Question
+    <button type="button" id="addAnotherQuestion" class="primary">
+      + Add Another Question
     </button>
 
     <hr>
 
-    <h4>PDF Question Import</h4>
+    <h4>📄 PDF Question Import</h4>
     <input id="questionPdf" type="file" accept=".pdf,application/pdf">
+
     <button type="button" id="extractPdf" class="outline">
       Extract PDF Text
     </button>
 
     <p id="pdfStatus"></p>
+
     <textarea id="pdfExtractedText" rows="8"
       placeholder="Extracted PDF text will appear here"></textarea>
 
     <p class="hint">
-      PDF থেকে পাওয়া Text যাচাই করে Question Format অনুযায়ী সাজিয়ে
-      নিচের Questions Box-এ Paste করুন।
+      PDF থেকে পাওয়া Text যাচাই করে Questions Box-এ Paste করুন।
     </p>
   `;
 
   $('questions').before(box);
 
-  $('addManualQuestion').onclick=()=>{
-    const q=$('manualQ').value.trim();
-    const options=[
-      $('manualA').value.trim(),
-      $('manualB').value.trim(),
-      $('manualC').value.trim(),
-      $('manualD').value.trim()
-    ];
+  const list=$('manualQuestionList');
 
-    const answer=Number($('manualAnswer').value);
-    const marks=Number($('manualMarks').value);
+  function createQuestion(){
+    const card=document.createElement('div');
+    card.className='manual-question-card';
 
-    if(!q||options.some(x=>!x)){
-      say('Question এবং চারটি Option পূরণ করুন।',true);
-      return;
-    }
+    card.innerHTML=`
+      <hr>
+      <h4 class="manual-question-title"></h4>
 
-    if(!Number.isInteger(marks)||marks<1){
-      say('সঠিক Marks দিন।',true);
-      return;
-    }
+      <label>Question</label>
+      <textarea data-field="question" rows="2"
+        placeholder="Enter question"></textarea>
 
-    const line=[
-      q,
-      ...options,
-      answer,
-      marks
-    ].join(' | ');
+      <label>Option A</label>
+      <input data-field="a" placeholder="Option A">
 
-    $('questions').value +=
-      ($('questions').value.trim()?'\n':'')+line;
+      <label>Option B</label>
+      <input data-field="b" placeholder="Option B">
 
-    $('manualQ').value='';
-    $('manualA').value='';
-    $('manualB').value='';
-    $('manualC').value='';
-    $('manualD').value='';
-    $('manualMarks').value='1';
+      <label>Option C</label>
+      <input data-field="c" placeholder="Option C">
 
-    say('Question Questions Box-এ যোগ হয়েছে।');
+      <label>Option D</label>
+      <input data-field="d" placeholder="Option D">
+
+      <label>Correct Answer</label>
+      <select data-field="answer">
+        <option value="0">Option A</option>
+        <option value="1">Option B</option>
+        <option value="2">Option C</option>
+        <option value="3">Option D</option>
+      </select>
+
+      <label>Marks</label>
+      <input data-field="marks" type="number" min="1" value="1">
+
+      <button type="button" class="delete-manual-question">
+        🗑 Delete Question
+      </button>
+    `;
+
+    list.appendChild(card);
+    updateNumbers();
+    syncQuestions();
+  }
+
+  function updateNumbers(){
+    list.querySelectorAll('.manual-question-card').forEach((card,i)=>{
+      card.querySelector('.manual-question-title').textContent=
+        'Question '+(i+1);
+    });
+  }
+
+  function syncQuestions(){
+    const lines=[];
+
+    list.querySelectorAll('.manual-question-card').forEach(card=>{
+      const get=field=>card.querySelector(
+        '[data-field="'+field+'"]'
+      ).value.trim();
+
+      const values=[
+        get('question'),
+        get('a'),
+        get('b'),
+        get('c'),
+        get('d')
+      ];
+
+      if(values.some(Boolean)){
+        lines.push([
+          ...values,
+          get('answer'),
+          get('marks')||'1'
+        ].join(' | '));
+      }
+    });
+
+    $('questions').value=lines.join('\n');
+  }
+
+  list.addEventListener('input',syncQuestions);
+  list.addEventListener('change',syncQuestions);
+
+  list.addEventListener('click',e=>{
+    if(!e.target.classList.contains('delete-manual-question'))return;
+
+    e.target.closest('.manual-question-card').remove();
+
+    updateNumbers();
+    syncQuestions();
+  });
+
+  $('addAnotherQuestion').onclick=()=>{
+    createQuestion();
   };
+
+  createQuestion();
 
   $('extractPdf').onclick=async()=>{
     const file=$('questionPdf').files[0];
@@ -1045,6 +1080,7 @@ function ensureQuestionToolsUI(){
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
       const buffer=await file.arrayBuffer();
+
       const pdf=await pdfjsLib.getDocument({
         data:new Uint8Array(buffer)
       }).promise;
@@ -1061,8 +1097,9 @@ function ensureQuestionToolsUI(){
       }
 
       $('pdfExtractedText').value=extracted;
+
       $('pdfStatus').textContent=
-        'PDF থেকে Text বের হয়েছে। এখন প্রশ্ন ও Option যাচাই করুন।';
+        'PDF Text Extract হয়েছে। Text যাচাই করে Questions Box-এ Paste করুন।';
 
       say('PDF Text Extract সফল হয়েছে।');
 
@@ -1073,5 +1110,5 @@ function ensureQuestionToolsUI(){
   };
 }
 
-/* ADD QUESTION TOOLS AFTER ADMIN LOGIN */
+/* END QUESTION MANAGEMENT */
 
