@@ -1,12 +1,13 @@
 
 let lang='bn',exam=null,timerId=null,remaining=0,deadline=0;
 let attemptAnswers=[],markedQuestions=[],currentQuestion=0,isSubmitting=false;
-let allResults=[];
+let allResults=[],allExams=[];
 
 const $=id=>document.getElementById(id);
 const ATTEMPT_KEY='cbt_exam_master_active_attempt_v1';
 const PASS_PERCENT=60;
 
+/* MESSAGE */
 function say(msg,bad=false){
   $('message').textContent=msg;
   $('message').classList.remove('hidden');
@@ -15,15 +16,20 @@ function say(msg,bad=false){
 }
 function tr(bn,en){return lang==='bn'?bn:en}
 
-async function api(url,body){
+/* API - GET, POST, PATCH, DELETE */
+async function api(url,body,method){
+  method=method||(body?'POST':'GET');
+
   const r=await fetch(url,{
-    method:body?'POST':'GET',
+    method,
     credentials:'same-origin',
     headers:{'Content-Type':'application/json'},
-    body:body?JSON.stringify(body):undefined
+    body:body===undefined||body===null?undefined:JSON.stringify(body)
   });
+
   let d={};
   try{d=await r.json()}catch(e){}
+
   if(!r.ok)throw Error(d.error||'Request failed');
   return d;
 }
@@ -34,10 +40,13 @@ function escapeHtml(s){
   }[c]));
 }
 
+/* STYLES */
 function addExamStyles(){
   if($('examNavigationStyles'))return;
+
   const style=document.createElement('style');
   style.id='examNavigationStyles';
+
   style.textContent=`
     .exam-controls{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
     .exam-controls button,.palette-grid button{
@@ -86,6 +95,21 @@ function addExamStyles(){
     .result-refresh{background:#198754;color:white}
     .result-empty{padding:15px;background:#f5f5f5;border-radius:8px}
 
+    .manage-exams{margin:20px 0;padding:15px;border:1px solid #ddd;border-radius:10px}
+    .manage-exam-card{padding:13px;margin:12px 0;border:1px solid #ddd;border-radius:9px;background:#fff}
+    .manage-exam-card h4{margin:0 0 9px}
+    .manage-exam-info{font-size:13px;line-height:1.8;color:#555}
+    .manage-exam-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .manage-exam-actions button{border:0;border-radius:6px;padding:9px 12px;cursor:pointer;font-weight:600}
+    .exam-active{background:#d9f3e3;color:#176b38;padding:4px 8px;border-radius:5px}
+    .exam-inactive{background:#fce1e1;color:#a32222;padding:4px 8px;border-radius:5px}
+    .exam-toggle{background:#1769aa;color:white}
+    .exam-delete{background:#dc3545;color:white}
+    .exam-refresh{background:#198754;color:white;padding:9px 13px;border:0;border-radius:6px}
+    .manage-search{width:100%;padding:11px;border:1px solid #ccc;border-radius:7px;margin:10px 0}
+    .manage-empty{padding:15px;background:#f5f5f5;border-radius:8px}
+    .manage-count{font-size:13px;color:#555}
+
     @media(max-width:480px){
       .exam-controls button{flex:1 1 42%;font-size:13px}
       .question-palette{padding:10px}
@@ -100,29 +124,41 @@ function addExamStyles(){
       .result-table th,.result-table td{padding:5px}
     }
   `;
+
   document.head.appendChild(style);
 }
 
-/* Save and restore exam */
+/* EXAM SAVE AND RESTORE */
 function collectAnswers(){
   if(!exam)return[];
-  const selected=document.querySelector(`input[name="q${currentQuestion}"]:checked`);
+
+  const selected=document.querySelector(
+    `input[name="q${currentQuestion}"]:checked`
+  );
+
   if(selected)attemptAnswers[currentQuestion]=Number(selected.value);
+
   return attemptAnswers.slice();
 }
 
 function saveAttempt(){
   if(!exam)return;
+
   try{
     localStorage.setItem(ATTEMPT_KEY,JSON.stringify({
-      exam,deadline,answers:collectAnswers(),
-      markedQuestions,currentQuestion,savedAt:Date.now()
+      exam,
+      deadline,
+      answers:collectAnswers(),
+      markedQuestions,
+      currentQuestion,
+      savedAt:Date.now()
     }));
   }catch(e){
     say(tr('পরীক্ষার অগ্রগতি সংরক্ষণ করা যাচ্ছে না।','Could not save exam progress.'),true);
   }
 }
 
+/* QUESTION NAVIGATION */
 function ensureExamUI(){
   addExamStyles();
 
@@ -132,6 +168,7 @@ function ensureExamUI(){
     meta.className='question-count';
     $('questionsarea').before(meta);
   }
+
   if(!$('examControls')){
     const controls=document.createElement('div');
     controls.id='examControls';
@@ -141,9 +178,11 @@ function ensureExamUI(){
       <button id="clearResponse" class="nav-clear"></button>
       <button id="markReview" class="nav-review"></button>
       <button id="saveNext" class="nav-save"></button>
-      <button id="nextQuestion" class="nav-next"></button>`;
+      <button id="nextQuestion" class="nav-next"></button>
+    `;
     $('questionsarea').before(controls);
   }
+
   if(!$('questionPalette')){
     const palette=document.createElement('div');
     palette.id='questionPalette';
@@ -153,55 +192,78 @@ function ensureExamUI(){
 
   $('previousQuestion').onclick=()=>{
     collectAnswers();
-    if(currentQuestion>0){currentQuestion--;renderQuestion()}
+    if(currentQuestion>0){
+      currentQuestion--;
+      renderQuestion();
+    }
   };
+
   $('nextQuestion').onclick=()=>{
     collectAnswers();
     if(currentQuestion<exam.exam.questions.length-1){
-      currentQuestion++;renderQuestion()
+      currentQuestion++;
+      renderQuestion();
     }
   };
+
   $('saveNext').onclick=()=>{
-    collectAnswers();saveAttempt();
+    collectAnswers();
+    saveAttempt();
+
     if(currentQuestion<exam.exam.questions.length-1){
-      currentQuestion++;renderQuestion()
+      currentQuestion++;
+      renderQuestion();
     }else{
       updatePalette();
       say(tr('উত্তর সংরক্ষিত হয়েছে। শেষ প্রশ্নে আছেন।','Answer saved. You are on the last question.'));
     }
   };
+
   $('clearResponse').onclick=()=>{
     attemptAnswers[currentQuestion]=-1;
-    renderQuestion();saveAttempt();
+    renderQuestion();
+    saveAttempt();
   };
+
   $('markReview').onclick=()=>{
     const i=currentQuestion;
-    markedQuestions=markedQuestions.includes(i)?
-      markedQuestions.filter(x=>x!==i):[...markedQuestions,i];
-    renderQuestion();saveAttempt();
+
+    markedQuestions=markedQuestions.includes(i)
+      ?markedQuestions.filter(x=>x!==i)
+      :[...markedQuestions,i];
+
+    renderQuestion();
+    saveAttempt();
   };
 }
 
 function updatePalette(){
   if(!exam)return;
+
   const total=exam.exam.questions.length;
   let html=`<h3>${tr('Question Palette','Question Palette')}</h3><div class="palette-grid">`;
 
   for(let i=0;i<total;i++){
     const answered=Number.isInteger(attemptAnswers[i])&&attemptAnswers[i]>=0;
     const marked=markedQuestions.includes(i);
-    const status=answered?(marked?'answered-marked':'answered'):(marked?'marked':'unanswered');
+
+    const status=answered
+      ?(marked?'answered-marked':'answered')
+      :(marked?'marked':'unanswered');
+
     html+=`<button type="button" class="${status} ${i===currentQuestion?'current':''}" data-question="${i}">${i+1}</button>`;
   }
 
-  html+=`</div><div class="palette-legend">
-    <span class="legend-item"><i class="legend-dot" style="background:#198754"></i>Answered</span>
-    <span class="legend-item"><i class="legend-dot" style="background:#dc3545"></i>Unanswered</span>
-    <span class="legend-item"><i class="legend-dot" style="background:#7952a3"></i>Review</span>
-    <span class="legend-item"><i class="legend-dot" style="background:#087f8c"></i>Answered + Review</span>
-  </div>`;
+  html+=`</div>
+    <div class="palette-legend">
+      <span class="legend-item"><i class="legend-dot" style="background:#198754"></i>Answered</span>
+      <span class="legend-item"><i class="legend-dot" style="background:#dc3545"></i>Unanswered</span>
+      <span class="legend-item"><i class="legend-dot" style="background:#7952a3"></i>Review</span>
+      <span class="legend-item"><i class="legend-dot" style="background:#087f8c"></i>Answered + Review</span>
+    </div>`;
 
   $('questionPalette').innerHTML=html;
+
   $('questionPalette').querySelectorAll('[data-question]').forEach(btn=>{
     btn.onclick=()=>{
       collectAnswers();
@@ -213,6 +275,7 @@ function updatePalette(){
 
 function renderQuestion(){
   if(!exam)return;
+
   ensureExamUI();
 
   const questions=exam.exam.questions;
@@ -232,16 +295,20 @@ function renderQuestion(){
       <p><strong>${currentQuestion+1}. ${escapeHtml(q.text)}</strong></p>
       <p class="review-status">${marked?'★ '+tr('Review-এর জন্য চিহ্নিত','Marked for Review'):''}</p>
       ${q.options.map((o,j)=>`
-        <label><input type="radio" name="q${currentQuestion}" value="${j}" ${selected===j?'checked':''}>
-        ${String.fromCharCode(65+j)}. ${escapeHtml(o)}</label>
+        <label>
+          <input type="radio" name="q${currentQuestion}" value="${j}" ${selected===j?'checked':''}>
+          ${String.fromCharCode(65+j)}. ${escapeHtml(o)}
+        </label>
       `).join('')}
       <p>${tr('নম্বর','Marks')}: ${escapeHtml(q.marks)}</p>
-    </div>`;
+    </div>
+  `;
 
   $('questionsarea').querySelectorAll('input[type="radio"]').forEach(input=>{
     input.addEventListener('change',()=>{
       attemptAnswers[currentQuestion]=Number(input.value);
-      updatePalette();saveAttempt();
+      updatePalette();
+      saveAttempt();
     });
   });
 
@@ -250,10 +317,12 @@ function renderQuestion(){
   $('saveNext').textContent='Save & Next';
   $('clearResponse').textContent='Clear Response';
   $('markReview').textContent=marked?'Remove Review':'Mark for Review';
+
   $('previousQuestion').disabled=currentQuestion===0;
   $('nextQuestion').disabled=currentQuestion===questions.length-1;
 
-  updatePalette();saveAttempt();
+  updatePalette();
+  saveAttempt();
 }
 
 function renderExam(){
@@ -265,46 +334,67 @@ function renderExam(){
   if(!Array.isArray(attemptAnswers)||attemptAnswers.length!==exam.exam.questions.length){
     attemptAnswers=Array(exam.exam.questions.length).fill(-1);
   }
+
   currentQuestion=Math.max(0,Math.min(currentQuestion,exam.exam.questions.length-1));
   renderQuestion();
 }
 
+/* TIMER */
 function startTimer(){
-  clearInterval(timerId);tick();
-  if(exam&&remaining>0)timerId=setInterval(tick,250);
+  clearInterval(timerId);
+  tick();
+
+  if(exam&&remaining>0){
+    timerId=setInterval(tick,250);
+  }
 }
 
 function tick(){
   if(!exam)return;
+
   remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
-  const m=Math.floor(remaining/60),s=remaining%60;
+
+  const m=Math.floor(remaining/60);
+  const s=remaining%60;
+
   $('timer').textContent=`${m}:${String(s).padStart(2,'0')}`;
 
   const warning=remaining>0&&remaining<=300;
+
   $('timer').classList.toggle('timer-warning',warning);
   $('timerWarning').classList.toggle('hidden',!warning);
 
-  if(warning)$('timerWarning').textContent=tr(
-    'সতর্কতা: পরীক্ষার আর ৫ মিনিট বা তার কম সময় বাকি!',
-    'Warning: 5 minutes or less remaining!'
-  );
+  if(warning){
+    $('timerWarning').textContent=tr(
+      'সতর্কতা: পরীক্ষার আর ৫ মিনিট বা তার কম সময় বাকি!',
+      'Warning: 5 minutes or less remaining!'
+    );
+  }
 
   if(remaining<=0){
     clearInterval(timerId);
     $('timerWarning').classList.remove('hidden');
-    $('timerWarning').textContent=tr('সময় শেষ! পরীক্ষা জমা দেওয়া হচ্ছে...','Time is up! Submitting exam...');
+    $('timerWarning').textContent=tr(
+      'সময় শেষ! পরীক্ষা জমা দেওয়া হচ্ছে...',
+      'Time is up! Submitting exam...'
+    );
     submitExam(true);
   }
 }
 
+/* RESTORE ATTEMPT */
 function restoreAttempt(){
   try{
     const raw=localStorage.getItem(ATTEMPT_KEY);
     if(!raw)return false;
+
     const saved=JSON.parse(raw);
 
     if(!saved||!saved.exam||!saved.exam.exam||
-      !Array.isArray(saved.exam.exam.questions)||!Number.isFinite(saved.deadline))return false;
+      !Array.isArray(saved.exam.exam.questions)||
+      !Number.isFinite(saved.deadline)){
+      return false;
+    }
 
     exam=saved.exam;
     deadline=saved.deadline;
@@ -313,17 +403,28 @@ function restoreAttempt(){
     currentQuestion=Number.isInteger(saved.currentQuestion)?saved.currentQuestion:0;
 
     if(deadline<=Date.now()){
-      localStorage.removeItem(ATTEMPT_KEY);exam=null;return false;
+      localStorage.removeItem(ATTEMPT_KEY);
+      exam=null;
+      return false;
     }
-    renderExam();startTimer();
-    say(tr('আগের পরীক্ষা পুনরায় চালু হয়েছে।','Your previous exam has been restored.'));
+
+    renderExam();
+    startTimer();
+
+    say(tr(
+      'আগের পরীক্ষা পুনরায় চালু হয়েছে।',
+      'Your previous exam has been restored.'
+    ));
+
     return true;
+
   }catch(e){
-    localStorage.removeItem(ATTEMPT_KEY);return false;
+    localStorage.removeItem(ATTEMPT_KEY);
+    return false;
   }
 }
 
-/* Professional Result Dashboard */
+/* RESULT DASHBOARD */
 function formatDate(dateString){
   const d=new Date(dateString);
   if(Number.isNaN(d.getTime()))return '-';
@@ -332,10 +433,21 @@ function formatDate(dateString){
 
 function renderResults(rows){
   allResults=Array.isArray(rows)?rows:[];
+
   const total=allResults.length;
-  const passed=allResults.filter(r=>Number(r.total)>0&&Number(r.score)/Number(r.total)*100>=PASS_PERCENT).length;
+
+  const passed=allResults.filter(r=>
+    Number(r.total)>0&&
+    Number(r.score)/Number(r.total)*100>=PASS_PERCENT
+  ).length;
+
   const failed=total-passed;
-  const average=total?allResults.reduce((sum,r)=>sum+(Number(r.total)>0?Number(r.score)/Number(r.total)*100:0),0)/total:0;
+
+  const average=total
+    ?allResults.reduce((sum,r)=>
+      sum+(Number(r.total)>0?Number(r.score)/Number(r.total)*100:0),0
+    )/total
+    :0;
 
   $('resultlist').innerHTML=`
     <div class="result-dashboard">
@@ -359,15 +471,20 @@ function renderResults(rows){
       <div class="result-table-wrap">
         <table class="result-table">
           <thead><tr>
-            <th>SL</th><th>${tr('পরীক্ষার্থীর নাম','Candidate')}</th>
-            <th>${tr('পরীক্ষার নাম','Exam')}</th><th>${tr('নম্বর','Marks')}</th>
-            <th>Percentage</th><th>Status</th><th>${tr('তারিখ ও সময়','Date & Time')}</th>
+            <th>SL</th>
+            <th>${tr('পরীক্ষার্থীর নাম','Candidate')}</th>
+            <th>${tr('পরীক্ষার নাম','Exam')}</th>
+            <th>${tr('নম্বর','Marks')}</th>
+            <th>Percentage</th>
+            <th>Status</th>
+            <th>${tr('তারিখ ও সময়','Date & Time')}</th>
           </tr></thead>
           <tbody id="resultRows"></tbody>
         </table>
       </div>
       <p id="resultCount"></p>
-    </div>`;
+    </div>
+  `;
 
   function showRows(query=''){
     const filtered=allResults.filter(r=>
@@ -392,10 +509,12 @@ function renderResults(rows){
       </tr>`;
     }).join('');
 
-    $('resultCount').textContent=`${tr('দেখানো হচ্ছে','Showing')} ${filtered.length} ${tr('জন পরীক্ষার্থী','candidates')}`;
+    $('resultCount').textContent=
+      `${tr('দেখানো হচ্ছে','Showing')} ${filtered.length} ${tr('জন পরীক্ষার্থী','candidates')}`;
 
     if(!filtered.length){
-      $('resultRows').innerHTML=`<tr><td colspan="7">${tr('কোনো ফলাফল পাওয়া যায়নি','No results found')}</td></tr>`;
+      $('resultRows').innerHTML=
+        `<tr><td colspan="7">${tr('কোনো ফলাফল পাওয়া যায়নি','No results found')}</td></tr>`;
     }
   }
 
@@ -411,10 +530,176 @@ async function loadResults(){
     const rows=await api('/api/admin/results');
     renderResults(rows);
     if(!rows.length)say(tr('এখনও কোনো ফলাফল নেই','No results yet'));
-  }catch(e){say(e.message,true)}
+  }catch(e){
+    say(e.message,true);
+  }
 }
 
-/* Language */
+/* EXAM MANAGEMENT UI */
+function ensureManageExamsUI(){
+  if($('manageExamsSection'))return;
+
+  addExamStyles();
+
+  const section=document.createElement('section');
+  section.id='manageExamsSection';
+  section.className='manage-exams';
+
+  section.innerHTML=`
+    <hr>
+    <h3>📚 ${tr('পরীক্ষা পরিচালনা','Manage Exams')}</h3>
+    <p>${tr('তৈরি করা পরীক্ষাগুলি এখানে দেখুন, Active/Inactive করুন অথবা Delete করুন।','View, activate, deactivate or delete created exams here.')}</p>
+
+    <input id="examManageSearch" class="manage-search"
+      placeholder="${tr('পরীক্ষার নাম অথবা Exam Code দিয়ে Search করুন','Search by exam title or exam code')}">
+
+    <button type="button" id="refreshExams" class="exam-refresh">
+      ↻ ${tr('পরীক্ষার তালিকা Refresh','Refresh Exam List')}
+    </button>
+
+    <p id="manageExamCount" class="manage-count"></p>
+    <div id="manageExamList">
+      <p class="manage-empty">${tr('পরীক্ষার তালিকা লোড করুন।','Load the exam list.')}</p>
+    </div>
+  `;
+
+  $('adminarea').appendChild(section);
+
+  $('refreshExams').onclick=loadExams;
+  $('examManageSearch').addEventListener('input',e=>{
+    renderExamList(e.target.value);
+  });
+
+  $('manageExamList').addEventListener('click',async e=>{
+    const button=e.target.closest('button[data-action]');
+    if(!button)return;
+
+    const id=button.dataset.id;
+    const action=button.dataset.action;
+    const selected=allExams.find(x=>String(x.id)===String(id));
+
+    if(!selected)return;
+
+    if(action==='toggle'){
+      try{
+        await api(
+          '/api/admin/exams/'+encodeURIComponent(id),
+          {active:!selected.active},
+          'PATCH'
+        );
+
+        say(selected.active
+          ?tr('পরীক্ষাটি Inactive করা হয়েছে।','Exam deactivated.')
+          :tr('পরীক্ষাটি Active করা হয়েছে।','Exam activated.')
+        );
+
+        await loadExams();
+
+      }catch(err){
+        say(err.message,true);
+      }
+    }
+
+    if(action==='delete'){
+      const confirmed=confirm(
+        tr(
+          'আপনি কি নিশ্চিতভাবে এই পরীক্ষা Delete করতে চান? আগের ফলাফল থাকবে, কিন্তু পরীক্ষাটি মুছে যাবে।',
+          'Are you sure you want to delete this exam? Previous results will remain, but the exam will be removed.'
+        )
+      );
+
+      if(!confirmed)return;
+
+      try{
+        await api(
+          '/api/admin/exams/'+encodeURIComponent(id),
+          null,
+          'DELETE'
+        );
+
+        say(tr('পরীক্ষাটি Delete হয়েছে।','Exam deleted successfully.'));
+        await loadExams();
+
+      }catch(err){
+        say(err.message,true);
+      }
+    }
+  });
+}
+
+/* LOAD EXAMS */
+async function loadExams(){
+  try{
+    const rows=await api('/api/admin/exams');
+    allExams=Array.isArray(rows)?rows:[];
+    renderExamList($('examManageSearch')?.value||'');
+  }catch(e){
+    say(e.message,true);
+  }
+}
+
+/* SHOW EXAMS */
+function renderExamList(query=''){
+  if(!$('manageExamList'))return;
+
+  const filtered=allExams.filter(e=>
+    String(e.title||'').toLowerCase().includes(query.toLowerCase())||
+    String(e.code||'').toLowerCase().includes(query.toLowerCase())
+  );
+
+  $('manageExamCount').textContent=
+    `${tr('মোট পরীক্ষা','Total Exams')}: ${filtered.length}`;
+
+  if(!filtered.length){
+    $('manageExamList').innerHTML=`
+      <p class="manage-empty">
+        ${tr('কোনো পরীক্ষা পাওয়া যায়নি।','No exams found.')}
+      </p>
+    `;
+    return;
+  }
+
+  $('manageExamList').innerHTML=filtered.map(e=>{
+    const active=!!e.active;
+
+    return `
+      <div class="manage-exam-card">
+        <h4>${escapeHtml(e.title||'Untitled Exam')}</h4>
+
+        <div class="manage-exam-info">
+          <div>Exam Code: <strong>${escapeHtml(e.code||'-')}</strong></div>
+          <div>Category: ${escapeHtml(e.category||'-')}</div>
+          <div>Duration: ${escapeHtml(e.duration||'-')} minutes</div>
+          <div>Questions: ${escapeHtml(e.questionCount??0)}</div>
+          <div>Status:
+            <span class="${active?'exam-active':'exam-inactive'}">
+              ${active?'ACTIVE':'INACTIVE'}
+            </span>
+          </div>
+          <div>Created: ${escapeHtml(formatDate(e.createdAt))}</div>
+        </div>
+
+        <div class="manage-exam-actions">
+          <button type="button"
+            class="exam-toggle"
+            data-action="toggle"
+            data-id="${escapeHtml(e.id)}">
+            ${active?'Deactivate':'Activate'}
+          </button>
+
+          <button type="button"
+            class="exam-delete"
+            data-action="delete"
+            data-id="${escapeHtml(e.id)}">
+            🗑 Delete Exam
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* LANGUAGE */
 $('lang').onclick=()=>{
   lang=lang==='bn'?'en':'bn';
   $('lang').textContent=lang==='bn'?'English':'বাংলা';
@@ -425,41 +710,78 @@ $('lang').onclick=()=>{
 
   document.querySelectorAll('input').forEach(el=>{
     if(el.placeholder){
-      el.placeholder=el.placeholder.replace('আপনার নাম / Your name',lang==='bn'?'আপনার নাম':'Your name');
+      el.placeholder=el.placeholder.replace(
+        'আপনার নাম / Your name',
+        lang==='bn'?'আপনার নাম':'Your name'
+      );
     }
   });
 
-  if(exam){renderQuestion();tick()}
+  if(exam){
+    renderQuestion();
+    tick();
+  }
+
   if(allResults.length)renderResults(allResults);
+
+  if($('manageExamsSection')){
+    ensureManageExamsUI();
+    renderExamList($('examManageSearch')?.value||'');
+  }
 };
 
-/* Tabs */
+/* TABS */
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');
+
   $('candidate').classList.toggle('hidden',b.dataset.tab!=='candidate');
   $('admin').classList.toggle('hidden',b.dataset.tab!=='admin');
   $('message').classList.add('hidden');
 });
 
-/* Admin Login */
+/* ADMIN LOGIN */
 $('alogin').onclick=async()=>{
   try{
-    await api('/api/admin/login',{username:$('auser').value,password:$('apass').value});
+    await api('/api/admin/login',{
+      username:$('auser').value,
+      password:$('apass').value
+    });
+
     $('adminarea').classList.remove('hidden');
+
+    ensureManageExamsUI();
+    await loadExams();
+
     say(tr('Admin Login সফল হয়েছে','Admin login successful'));
-  }catch(e){say(e.message,true)}
+
+  }catch(e){
+    say(e.message,true);
+  }
 };
 
-/* Create Exam */
+/* CREATE EXAM */
 $('create').onclick=async()=>{
   try{
     const qs=$('questions').value.split('\n').filter(Boolean).map(line=>{
       const p=line.split('|').map(x=>x.trim());
-      if(p.length<7)throw Error('প্রতি প্রশ্নে ৭টি অংশ দিন / Provide 7 fields per question');
+
+      if(p.length<7){
+        throw Error('প্রতি প্রশ্নে ৭টি অংশ দিন / Provide 7 fields per question');
+      }
+
       const answer=Number(p[5]);
-      if(!Number.isInteger(answer)||answer<0||answer>3)throw Error('সঠিক অপশনের নম্বর 0 থেকে 3 হতে হবে');
-      return{text:p[0],options:p.slice(1,5),answer,marks:Number(p[6])||1};
+
+      if(!Number.isInteger(answer)||answer<0||answer>3){
+        throw Error('সঠিক অপশনের নম্বর 0 থেকে 3 হতে হবে');
+      }
+
+      return {
+        text:p[0],
+        options:p.slice(1,5),
+        answer,
+        marks:Number(p[6])||1
+      };
     });
 
     await api('/api/admin/exams',{
@@ -471,14 +793,27 @@ $('create').onclick=async()=>{
       questions:qs
     });
 
-    say(tr('পরীক্ষা তৈরি হয়েছে। Candidate-দের Exam Code ও Password দিন।','Exam created. Share the exam code and password with candidates.'));
-  }catch(e){say(e.message,true)}
+    say(tr(
+      'পরীক্ষা তৈরি হয়েছে। Candidate-দের Exam Code ও Password দিন।',
+      'Exam created. Share the exam code and password with candidates.'
+    ));
+
+    $('etitle').value='';
+    $('ecode').value='';
+    $('epass').value='';
+    $('questions').value='';
+
+    if($('manageExamsSection'))await loadExams();
+
+  }catch(e){
+    say(e.message,true);
+  }
 };
 
-/* View Results */
+/* RESULTS */
 $('results').onclick=loadResults;
 
-/* Candidate Login */
+/* CANDIDATE LOGIN */
 $('start').onclick=async()=>{
   try{
     const response=await api('/api/candidate/login',{
@@ -488,21 +823,30 @@ $('start').onclick=async()=>{
     });
 
     exam=response;
+
     const durationSeconds=Number(exam.exam.duration)*60;
-    if(!Number.isFinite(durationSeconds)||durationSeconds<=0)throw Error('Invalid exam duration');
+
+    if(!Number.isFinite(durationSeconds)||durationSeconds<=0){
+      throw Error('Invalid exam duration');
+    }
 
     attemptAnswers=Array(exam.exam.questions.length).fill(-1);
     markedQuestions=[];
     currentQuestion=0;
     deadline=Date.now()+durationSeconds*1000;
 
-    renderExam();startTimer();
-  }catch(e){say(e.message,true)}
+    renderExam();
+    startTimer();
+
+  }catch(e){
+    say(e.message,true);
+  }
 };
 
-/* Submit */
+/* SUBMIT */
 async function submitExam(automatic=false){
   if(!exam||isSubmitting)return;
+
   isSubmitting=true;
 
   const answers=collectAnswers();
@@ -511,34 +855,60 @@ async function submitExam(automatic=false){
 
   try{
     const r=await api('/api/candidate/submit',{answers});
+
     clearInterval(timerId);
 
-    exam=null;deadline=0;attemptAnswers=[];markedQuestions=[];
-    currentQuestion=0;isSubmitting=false;
+    exam=null;
+    deadline=0;
+    attemptAnswers=[];
+    markedQuestions=[];
+    currentQuestion=0;
+    isSubmitting=false;
+
     localStorage.removeItem(ATTEMPT_KEY);
 
     $('exam').classList.add('hidden');
     $('timer').classList.remove('timer-warning');
     $('timerWarning').classList.add('hidden');
 
-    say(tr(`আপনার ফলাফল: ${r.score}/${r.total}`,`Your result: ${r.score}/${r.total}`));
+    say(tr(
+      `আপনার ফলাফল: ${r.score}/${r.total}`,
+      `Your result: ${r.score}/${r.total}`
+    ));
+
   }catch(e){
     isSubmitting=false;
-    say((automatic?tr('স্বয়ংক্রিয় জমা সম্পন্ন হয়নি। Submit চাপুন।','Automatic submission failed. Press Submit. '):'')+e.message,true);
+
+    say(
+      (automatic
+        ?tr('স্বয়ংক্রিয় জমা সম্পন্ন হয়নি। Submit চাপুন।','Automatic submission failed. Press Submit. ')
+        :'')+e.message,
+      true
+    );
   }
 }
 
 $('submit').onclick=()=>{
   if(!exam)return;
-  if(confirm(tr('আপনি কি পরীক্ষা জমা দিতে চান?','Are you sure you want to submit the exam?'))){
-    clearInterval(timerId);submitExam(false);
+
+  if(confirm(tr(
+    'আপনি কি পরীক্ষা জমা দিতে চান?',
+    'Are you sure you want to submit the exam?'
+  ))){
+    clearInterval(timerId);
+    submitExam(false);
   }
 };
 
-window.addEventListener('beforeunload',()=>{if(exam)saveAttempt()});
+/* REFRESH PROTECTION */
+window.addEventListener('beforeunload',()=>{
+  if(exam)saveAttempt();
+});
+
 window.addEventListener('storage',event=>{
   if(event.key===ATTEMPT_KEY&&!event.newValue&&exam){
-    clearInterval(timerId);exam=null;
+    clearInterval(timerId);
+    exam=null;
   }
 });
 
