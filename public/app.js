@@ -918,6 +918,7 @@ document.addEventListener('DOMContentLoaded',restoreAttempt);
 /* TESTMOZ STYLE QUESTION MANAGEMENT */
 
 function ensureQuestionToolsUI(){
+
   if($('questionTools')) return;
 
   const box=document.createElement('div');
@@ -934,10 +935,16 @@ function ensureQuestionToolsUI(){
       + Add Another Question
     </button>
 
+    <button type="button" id="addManualQuestions" class="primary">
+      Add Manual Questions to Exam
+    </button>
+
     <hr>
 
     <h4>📄 PDF Question Import</h4>
-    <input id="questionPdf" type="file" accept=".pdf,application/pdf">
+
+    <input id="questionPdf" type="file"
+      accept=".pdf,application/pdf">
 
     <button type="button" id="extractPdf" class="outline">
       Extract PDF Text
@@ -948,8 +955,12 @@ function ensureQuestionToolsUI(){
     <textarea id="pdfExtractedText" rows="8"
       placeholder="Extracted PDF text will appear here"></textarea>
 
+    <button type="button" id="importPdfQuestions" class="primary">
+      Import PDF Questions to Exam
+    </button>
+
     <p class="hint">
-      PDF থেকে পাওয়া Text যাচাই করে Questions Box-এ Paste করুন।
+      PDF থেকে Text Extract করে Import বাটনে চাপুন।
     </p>
   `;
 
@@ -958,6 +969,7 @@ function ensureQuestionToolsUI(){
   const list=$('manualQuestionList');
 
   function createQuestion(){
+
     const card=document.createElement('div');
     card.className='manual-question-card';
 
@@ -999,63 +1011,186 @@ function ensureQuestionToolsUI(){
 
     list.appendChild(card);
     updateNumbers();
-    syncQuestions();
   }
 
   function updateNumbers(){
-    list.querySelectorAll('.manual-question-card').forEach((card,i)=>{
-      card.querySelector('.manual-question-title').textContent=
-        'Question '+(i+1);
-    });
+
+    list.querySelectorAll('.manual-question-card')
+      .forEach((card,i)=>{
+        card.querySelector('.manual-question-title').textContent=
+          'Question '+(i+1);
+      });
   }
 
-  function syncQuestions(){
-    const lines=[];
+  function appendQuestions(newQuestions){
 
-    list.querySelectorAll('.manual-question-card').forEach(card=>{
-      const get=field=>card.querySelector(
-        '[data-field="'+field+'"]'
-      ).value.trim();
+    const textarea=$('questions');
+    const oldText=textarea.value.trim();
 
-      const values=[
-        get('question'),
-        get('a'),
-        get('b'),
-        get('c'),
-        get('d')
-      ];
-
-      if(values.some(Boolean)){
-        lines.push([
-          ...values,
-          get('answer'),
-          get('marks')||'1'
-        ].join(' | '));
-      }
-    });
-
-    $('questions').value=lines.join('\n');
+    textarea.value=oldText
+      ? oldText+'\n'+newQuestions.join('\n')
+      : newQuestions.join('\n');
   }
 
-  list.addEventListener('input',syncQuestions);
-  list.addEventListener('change',syncQuestions);
-
-  list.addEventListener('click',e=>{
-    if(!e.target.classList.contains('delete-manual-question'))return;
-
-    e.target.closest('.manual-question-card').remove();
-
-    updateNumbers();
-    syncQuestions();
-  });
+  /* MANUAL QUESTION ADD */
 
   $('addAnotherQuestion').onclick=()=>{
     createQuestion();
   };
 
+  $('addManualQuestions').onclick=()=>{
+
+    const lines=[];
+
+    list.querySelectorAll('.manual-question-card')
+      .forEach(card=>{
+
+        const get=field=>
+          card.querySelector('[data-field="'+field+'"]').value.trim();
+
+        const values=[
+          get('question'),
+          get('a'),
+          get('b'),
+          get('c'),
+          get('d')
+        ];
+
+        if(!values[0]) return;
+
+        if(values.slice(1).some(v=>!v)){
+          say('সব Option পূরণ করুন।',true);
+          return;
+        }
+
+        lines.push([
+          ...values,
+          get('answer'),
+          get('marks') || '1'
+        ].join(' | '));
+      });
+
+    if(!lines.length){
+      say('আগে Manual Question লিখুন।',true);
+      return;
+    }
+
+    appendQuestions(lines);
+
+    list.innerHTML='';
+    createQuestion();
+
+    say('Manual Questions Exam-এ যোগ হয়েছে।');
+  };
+
+  list.addEventListener('click',e=>{
+
+    if(!e.target.classList.contains('delete-manual-question'))
+      return;
+
+    e.target.closest('.manual-question-card').remove();
+    updateNumbers();
+  });
+
   createQuestion();
 
+  /* PDF TEXT TO MCQ */
+
+  function parsePdfMcqText(source){
+
+    const questions=[];
+    let current=null;
+    let currentOption=-1;
+
+    const finish=()=>{
+      if(current) questions.push(current);
+    };
+
+    source.split(/\r?\n/).forEach(raw=>{
+
+      const line=raw.trim();
+      if(!line) return;
+
+      const answerMatch=line.match(/^Answer\s*:\s*(.*)$/i);
+
+      if(answerMatch && current){
+        current.answer=answerMatch[1].trim();
+        currentOption=-1;
+        return;
+      }
+
+      const questionMatch=line.match(/^\d+\s*[.)]\s*(.+)$/);
+
+      if(questionMatch){
+        finish();
+
+        current={
+          question:questionMatch[1].trim(),
+          options:['','','',''],
+          answer:''
+        };
+
+        currentOption=-1;
+        return;
+      }
+
+      const optionMatch=line.match(/^([A-D])[\s.)\-:]+\s*(.+)$/i);
+
+      if(optionMatch && current){
+        currentOption=optionMatch[1].toUpperCase().charCodeAt(0)-65;
+        current.options[currentOption]=optionMatch[2].trim();
+        return;
+      }
+
+      if(current){
+
+        if(currentOption>=0){
+          current.options[currentOption]+=' '+line;
+        }else{
+          current.question+=' '+line;
+        }
+      }
+    });
+
+    finish();
+
+    const output=[];
+
+    questions.forEach(q=>{
+
+      if(!q.question || q.options.some(o=>!o.trim()))
+        return;
+
+      const answer=q.answer.trim();
+      let correct=-1;
+
+      if(/^[A-D]$/i.test(answer)){
+        correct=answer.toUpperCase().charCodeAt(0)-65;
+      }else if(/^[1-4]$/.test(answer)){
+        correct=Number(answer)-1;
+      }else{
+        correct=q.options.findIndex(o=>
+          o.toLowerCase()===answer.toLowerCase()
+        );
+      }
+
+      if(correct<0 || correct>3) return;
+
+      output.push([
+        q.question,
+        ...q.options,
+        correct,
+        1
+      ].join(' | '));
+    });
+
+    return output;
+  }
+
+  /* PDF EXTRACT */
+
   $('extractPdf').onclick=async()=>{
+
     const file=$('questionPdf').files[0];
 
     if(!file){
@@ -1064,14 +1199,20 @@ function ensureQuestionToolsUI(){
     }
 
     try{
+
       $('pdfStatus').textContent='PDF পড়া হচ্ছে...';
 
       if(!window.pdfjsLib){
+
         await new Promise((resolve,reject)=>{
+
           const script=document.createElement('script');
+
           script.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+
           script.onload=resolve;
           script.onerror=reject;
+
           document.head.appendChild(script);
         });
       }
@@ -1088,26 +1229,84 @@ function ensureQuestionToolsUI(){
       let extracted='';
 
       for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+
         const page=await pdf.getPage(pageNo);
         const content=await page.getTextContent();
 
-        extracted+=content.items
-          .map(item=>item.str)
-          .join(' ')+'\n\n';
+        const items=content.items
+          .filter(item=>item.str && item.str.trim())
+          .map(item=>({
+            text:item.str.trim(),
+            x:item.transform ? item.transform[4] : 0,
+            y:item.transform ? item.transform[5] : 0
+          }))
+          .sort((a,b)=>b.y-a.y || a.x-b.x);
+
+        const rows=[];
+
+        items.forEach(item=>{
+
+          let row=rows.find(r=>Math.abs(r.y-item.y)<3);
+
+          if(!row){
+            row={y:item.y,items:[]};
+            rows.push(row);
+          }
+
+          row.items.push(item);
+        });
+
+        rows.sort((a,b)=>b.y-a.y);
+
+        rows.forEach(row=>{
+          row.items.sort((a,b)=>a.x-b.x);
+          extracted+=row.items.map(i=>i.text).join(' ')+'\n';
+        });
+
+        extracted+='\n';
       }
 
       $('pdfExtractedText').value=extracted;
 
       $('pdfStatus').textContent=
-        'PDF Text Extract হয়েছে। Text যাচাই করে Questions Box-এ Paste করুন।';
+        'PDF Text Extract হয়েছে। এবার Import বাটনে চাপুন।';
 
       say('PDF Text Extract সফল হয়েছে।');
 
     }catch(error){
+
       $('pdfStatus').textContent='PDF পড়া যায়নি।';
+
       say('PDF Extract Error: '+error.message,true);
     }
   };
+
+  /* PDF QUESTIONS IMPORT */
+
+  $('importPdfQuestions').onclick=()=>{
+
+    const source=$('pdfExtractedText').value;
+
+    if(!source.trim()){
+      say('আগে PDF Text Extract করুন।',true);
+      return;
+    }
+
+    const parsed=parsePdfMcqText(source);
+
+    if(!parsed.length){
+      say('প্রশ্ন পাওয়া যায়নি। PDF Text ও Answer Format পরীক্ষা করুন।',true);
+      return;
+    }
+
+    appendQuestions(parsed);
+
+    $('pdfStatus').textContent=
+      parsed.length+' টি Question Exam-এ যোগ হয়েছে।';
+
+    say(parsed.length+' টি PDF Question যোগ হয়েছে।');
+  };
+
 }
 
 /* END QUESTION MANAGEMENT */
