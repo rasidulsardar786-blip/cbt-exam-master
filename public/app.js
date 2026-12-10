@@ -1024,13 +1024,37 @@ function ensureQuestionToolsUI(){
 
   function appendQuestions(newQuestions){
 
-    const textarea=$('questions');
-    const oldText=textarea.value.trim();
+  const textarea=$('questions');
 
-    textarea.value=oldText
-      ? oldText+'\n'+newQuestions.join('\n')
-      : newQuestions.join('\n');
+  const existing=textarea.value
+    .split(/\r?\n/)
+    .map(line=>line.trim())
+    .filter(Boolean);
+
+  const seen=new Set(
+    existing.map(line=>line.toLowerCase().replace(/\s+/g,' '))
+  );
+
+  const unique=[];
+
+  newQuestions.forEach(line=>{
+    const normalized=line.trim().toLowerCase().replace(/\s+/g,' ');
+
+    if(normalized && !seen.has(normalized)){
+      seen.add(normalized);
+      unique.push(line.trim());
+    }
+  });
+
+  if(unique.length){
+    textarea.value=[
+      ...existing,
+      ...unique
+    ].join('\n');
   }
+
+  return unique.length;
+}
 
   /* MANUAL QUESTION ADD */
 
@@ -1283,29 +1307,39 @@ function ensureQuestionToolsUI(){
 
   /* PDF QUESTIONS IMPORT */
 
-  $('importPdfQuestions').onclick=()=>{
+  
+$('importPdfQuestions').onclick=()=>{
 
-    const source=$('pdfExtractedText').value;
+  const source=$('pdfExtractedText').value;
 
-    if(!source.trim()){
-      say('আগে PDF Text Extract করুন।',true);
-      return;
-    }
+  if(!source.trim()){
+    say('আগে PDF Text Extract করুন।',true);
+    return;
+  }
 
-    const parsed=parsePdfMcqText(source);
+  const parsed=parsePdfMcqText(source);
 
-    if(!parsed.length){
-      say('প্রশ্ন পাওয়া যায়নি। PDF Text ও Answer Format পরীক্ষা করুন।',true);
-      return;
-    }
+  if(!parsed.length){
+    say('প্রশ্ন পাওয়া যায়নি। PDF Text ও Answer Format পরীক্ষা করুন।',true);
+    return;
+  }
 
-    appendQuestions(parsed);
+  const added=appendQuestions(parsed);
 
+  if(added===0){
     $('pdfStatus').textContent=
-      parsed.length+' টি Question Exam-এ যোগ হয়েছে।';
+      'এই PDF-এর প্রশ্নগুলি আগে থেকেই যোগ করা আছে।';
 
-    say(parsed.length+' টি PDF Question যোগ হয়েছে।');
-  };
+    say('Duplicate Question আটকানো হয়েছে।',true);
+    return;
+  }
+
+  $('pdfStatus').textContent=
+    added+' টি নতুন Question Exam-এ যোগ হয়েছে।';
+
+  say(added+' টি নতুন PDF Question যোগ হয়েছে।');
+};
+
 
 }
 
